@@ -338,17 +338,17 @@ export default function DocsSingle() {
                     <h2 className={subsectionTitle}>Eligibility</h2>
                     <ul className={list}>
                       <li>Only the bounty creator can request a refund</li>
-                      <li>Requests must be within the allowed time window (e.g. within 7 days of bounty expiration)</li>
-                      <li>Abuse may result in penalties</li>
+                      <li>The bounty must still be open or in its 3-day accept window, have at least one answer, and have no accepted answer</li>
+                      <li>One request per bounty; a rejected request can't be reopened</li>
                     </ul>
                   </div>
                   <div className={card}>
                     <h2 className={subsectionTitle}>Process</h2>
-                    <p className={body}>Submit a refund request from the post; provide reason and details. Community votes (e.g. 48h). If approved, bounty is returned; if denied, it remains or is distributed per rules.</p>
+                    <p className={body}>Use Request refund on your post and explain why. The community votes for 48 hours. Once at least 5 votes are in, the majority decides: if approved, the bounty is returned to your wallet (the 5% fee is not); if rejected, the bounty continues as normal. While the vote is open, the bounty is not auto-awarded. If the vote doesn't reach a decision in time, the request expires.</p>
                   </div>
                   <div className={card}>
                     <h2 className={subsectionTitle}>Governance & Voting</h2>
-                    <p className={body}>One vote per user per request. Quorum and majority rules apply. Results are transparent.</p>
+                    <p className={body}>One vote per user per request, with at least 20 characters of reasoning. The asker and anyone who answered the post can't vote. When a request is decided, the voters on the winning side split 2% of the bounty in BBUX, paid from the governance treasury (capped at what the treasury holds).</p>
                   </div>
                 </div>
               </>

@@ -309,7 +309,9 @@ export const refundRequestVotes = sqliteTable('refund_request_votes', {
   reason: text('reason'),
   rewardAmount: real('reward_amount').notNull().default(0),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`CURRENT_TIMESTAMP`),
-});
+}, (t) => [
+  uniqueIndex('refund_request_votes_request_voter_idx').on(t.refundRequestId, t.voterId),
+]);
 
 // Reports table
 export const reports = sqliteTable('reports', {

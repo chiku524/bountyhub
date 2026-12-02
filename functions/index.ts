@@ -19,7 +19,6 @@ import integrityRoutes from './api/integrity'
 import bookmarksRoutes from './api/bookmarks'
 import followsRoutes from './api/follows'
 import refundRequestsRoutes from './api/refund-requests'
-import refundVoteRoutes from './api/refund/vote'
 import governanceRoutes from './api/governance'
 import adminRoutes from './api/admin'
 import chatRoutes from './api/chat'
@@ -140,6 +139,8 @@ app.get('/cron', async (c) => {
   try {
     const { expirePendingTransactions } = await import('./utils/expirePendingTransactions')
     const cleanup = await expirePendingTransactions(c.env.DB)
+    const { expireRefundRequests } = await import('./utils/refundRequests')
+    const refundExpiry = await expireRefundRequests(c.env.DB)
     const { expireBounties } = await import('./utils/expireBounties')
     const bountyExpiry = await expireBounties(c.env.DB)
     const { runEmailDigests } = await import('./utils/emailDigest')
@@ -148,6 +149,7 @@ app.get('/cron', async (c) => {
       success: true,
       message: 'Cron job executed successfully',
       cleanup,
+      refundExpiry,
       bountyExpiry,
       digests,
       timestamp: new Date().toISOString(),
@@ -565,7 +567,6 @@ app.route('/api/integrity', integrityRoutes)
 app.route('/api/bookmarks', bookmarksRoutes)
 app.route('/api/follows', followsRoutes)
 app.route('/api/refund-requests', refundRequestsRoutes)
-app.route('/api/refund', refundVoteRoutes)
 app.route('/api/governance', governanceRoutes)
 app.route('/api/admin', adminRoutes)
 app.route('/api/chat', chatRoutes)
@@ -603,6 +604,13 @@ export default {
           console.log('[scheduled] cleanup', result)
         } catch (err) {
           console.error('[scheduled] cleanup failed', err)
+        }
+        try {
+          const { expireRefundRequests } = await import('./utils/refundRequests')
+          const result = await expireRefundRequests(env.DB)
+          console.log('[scheduled] refund request expiry', result)
+        } catch (err) {
+          console.error('[scheduled] refund request expiry failed', err)
         }
         try {
           const { expireBounties } = await import('./utils/expireBounties')
