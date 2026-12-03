@@ -340,6 +340,7 @@ export default function DocsSingle() {
                       <li>Only the bounty creator can request a refund</li>
                       <li>The bounty must still be open or in its 3-day accept window, have at least one answer, and have no accepted answer</li>
                       <li>One request per bounty; a rejected request can't be reopened</li>
+                      <li>Deleting a post returns its bounty only while nobody has answered; after that, a refund goes through the vote</li>
                     </ul>
                   </div>
                   <div className={card}>

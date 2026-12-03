@@ -1,8 +1,8 @@
 import { Hono } from 'hono'
 import { createDb } from '../../../src/utils/db'
 import { getUserIdFromSession } from '../../../src/utils/auth'
-import { posts, postTags, bounties, media, codeBlocks, users, tags, profiles, virtualWallets, votes } from '../../../drizzle/schema'
-import { and, eq, sql } from 'drizzle-orm'
+import { posts, postTags, bounties, media, codeBlocks, users, tags, profiles, virtualWallets, votes, answers } from '../../../drizzle/schema'
+import { and, count, eq, sql } from 'drizzle-orm'
 import { GovernanceService } from '../../../src/utils/governance'
 import { notifyTagFollowersOfBounty } from '../../../src/utils/followNotifications'
 import { BOUNTY_FEE_RATE, bountyTotalCost } from '../../../src/utils/bountyFee'
@@ -624,32 +624,39 @@ app.delete('/:id', async (c) => {
       return c.json({ error: 'You can only delete your own posts' }, 403)
     }
 
-    // Check if post has a bounty and handle refund if necessary
+    // A bounty that is still open (or in its accept window) can only be taken back by deleting the
+    // post if nobody has answered yet. Once someone has, the asker accepts an answer or asks the
+    // community for a refund, so deleting can't be used to get free help and the bounty back.
     const bountyResult = await db.select().from(bounties).where(eq(bounties.postId, id)).limit(1)
-    if (bountyResult.length > 0) {
-      const bounty = bountyResult[0]
+    const bounty = bountyResult[0]
+    if (bounty && (bounty.status === 'ACTIVE' || bounty.status === 'EXPIRED')) {
+      const [{ value: answerCount }] = await db.select({ value: count() }).from(answers).where(eq(answers.postId, id))
+      if (answerCount > 0) {
+        return c.json({
+          error: "This post has answers and an open bounty, so it can't be deleted. Accept an answer, or use Request refund to ask the community to return the bounty.",
+          code: 'BOUNTY_HAS_ANSWERS',
+        }, 409)
+      }
+
       if (bounty.status === 'ACTIVE') {
-        // Refund the bounty amount to the user's virtual wallet
-        const walletResult = await db.select().from(virtualWallets).where(eq(virtualWallets.userId, userId)).limit(1)
-        if (walletResult.length > 0) {
-          const wallet = walletResult[0]
-          await db.update(virtualWallets)
-            .set({ 
-              balance: wallet.balance + bounty.amount,
-              totalSpent: wallet.totalSpent - bounty.amount,
-              updatedAt: new Date() 
-            })
-            .where(eq(virtualWallets.userId, userId))
+        // Flip the status first so the expiry job can't refund the same bounty a second time.
+        const claimed = await db.update(bounties)
+          .set({ status: 'REFUNDED', refundReason: 'Post deleted by author', updatedAt: new Date() })
+          .where(and(eq(bounties.id, bounty.id), eq(bounties.status, 'ACTIVE')))
+          .returning({ id: bounties.id })
+        if (claimed.length > 0) {
+          const walletResult = await db.select().from(virtualWallets).where(eq(virtualWallets.userId, userId)).limit(1)
+          if (walletResult.length > 0) {
+            const wallet = walletResult[0]
+            await db.update(virtualWallets)
+              .set({
+                balance: wallet.balance + bounty.amount,
+                totalSpent: wallet.totalSpent - bounty.amount,
+                updatedAt: new Date()
+              })
+              .where(eq(virtualWallets.userId, userId))
+          }
         }
-        
-        // Update bounty status to REFUNDED
-        await db.update(bounties)
-          .set({ 
-            status: 'REFUNDED',
-            refundReason: 'Post deleted by author',
-            updatedAt: new Date() 
-          })
-          .where(eq(bounties.id, bounty.id))
       }
     }
 
