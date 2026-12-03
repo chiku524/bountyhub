@@ -2,12 +2,34 @@ import { Hono } from 'hono'
 import { createDb } from '../../../src/utils/db'
 import { getUserIdFromSession } from '../../../src/utils/auth'
 import { GovernanceService } from '../../../src/utils/governance'
+import { users } from '../../../drizzle/schema'
+import { eq } from 'drizzle-orm'
+import { isAuthorizedCronRequest } from '../../utils/cronAuth'
 
 interface Env {
   DB: any
+  CRON_SECRET?: string
 }
 
 const app = new Hono<{ Bindings: Env }>()
+
+/**
+ * Staking payouts run hourly from the Worker's scheduled handler. This manual trigger is only for
+ * an external scheduler holding CRON_SECRET or a signed-in admin. Each stake is paid at most once
+ * per whole day however often it is called.
+ */
+app.post('/distribute-rewards', async (c) => {
+  const db = createDb(c.env.DB)
+  if (!isAuthorizedCronRequest(c, c.env.CRON_SECRET)) {
+    const sessionId = c.get('sessionId')
+    const userId = sessionId ? await getUserIdFromSession(sessionId, db) : null
+    if (!userId) return c.json({ error: 'Unauthorized' }, 401)
+    const [user] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1)
+    if (user?.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+  }
+  const result = await GovernanceService.distributeStakingRewards(db)
+  return c.json(result, result.success ? 200 : 500)
+})
 
 app.get(async (c) => {
   const sessionId = c.get('sessionId')
@@ -100,10 +122,9 @@ app.post(async (c) => {
         const unstakeResult = await GovernanceService.unstakeFromGovernance(db, userId, amount)
         return c.json(unstakeResult)
       }
-      case 'distribute-rewards': {
-        const distributeResult = await GovernanceService.distributeStakingRewards(db)
-        return c.json(distributeResult)
-      }
+      case 'distribute-rewards':
+        // Moved to POST /api/governance/distribute-rewards (scheduler or admin only)
+        return c.json({ error: 'Forbidden' }, 403)
       default:
         return c.json({ error: 'Invalid action' }, 400)
     }
