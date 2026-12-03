@@ -147,7 +147,7 @@ const RefundRequests: React.FC = () => {
       PENDING: { color: 'bg-yellow-500', text: 'Pending' },
       APPROVED: { color: 'bg-green-500', text: 'Approved' },
       REJECTED: { color: 'bg-red-500', text: 'Rejected' },
-      COMPLETED: { color: 'bg-blue-500', text: 'Completed' }
+      EXPIRED: { color: 'bg-gray-500', text: 'Expired' }
     }
     
     const config = statusConfig[status as keyof typeof statusConfig] || { color: 'bg-gray-500', text: status }
@@ -171,7 +171,7 @@ const RefundRequests: React.FC = () => {
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-neutral-900 dark:text-white mb-2">Refund Requests</h1>
         <p className="text-neutral-500 dark:text-gray-400">
-          Help the community by voting on refund requests. Earn tokens for participating in governance!
+          Vote on whether askers get their bounty back. When a request is decided, voters on the winning side split 2% of the bounty in BBUX.
         </p>
       </div>
 
@@ -188,7 +188,7 @@ const RefundRequests: React.FC = () => {
           </div>
           <div className="bg-neutral-100 dark:bg-neutral-800 p-4 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <h3 className="font-medium text-indigo-600 dark:text-indigo-400 mb-2">3. Earn Rewards</h3>
-            <p className="text-neutral-600 dark:text-gray-300">Get tokens and reputation points for participating in governance.</p>
+            <p className="text-neutral-600 dark:text-gray-300">Once 5 votes are in and one side has the majority, voters on that side split 2% of the bounty, paid from the governance treasury.</p>
           </div>
         </div>
       </div>
@@ -248,6 +248,9 @@ const RefundRequests: React.FC = () => {
                               {vote.vote ? 'Approve' : 'Reject'}
                             </span>
                           </div>
+                          {vote.rewardAmount > 0 && (
+                            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 shrink-0">+{vote.rewardAmount} BBUX</span>
+                          )}
                           {vote.reason && (
                             <span className="text-xs text-neutral-500 dark:text-gray-400 truncate max-w-xs">
                               "{vote.reason}"
@@ -261,7 +264,7 @@ const RefundRequests: React.FC = () => {
 
                 <div className="flex flex-col gap-3 @sm/main:flex-row @sm/main:items-center @sm/main:justify-between">
                   <div className="flex gap-2">
-                    {request.status === 'PENDING' && (
+                    {request.status === 'PENDING' && request.requesterId !== user?.id && (
                       <>
                         <button
                           onClick={() => {
@@ -292,6 +295,15 @@ const RefundRequests: React.FC = () => {
                   </div>
 
                   <div className="text-xs text-neutral-500 dark:text-gray-400">
+                    {!votes[request.id] && (
+                      <button
+                        type="button"
+                        onClick={() => fetchVotes(request.id)}
+                        className="text-indigo-600 hover:underline dark:text-indigo-400"
+                      >
+                        View votes
+                      </button>
+                    )}
                     {votes[request.id] && (
                       <span>
                         {votes[request.id].filter(v => v.vote).length} approve, {votes[request.id].filter(v => !v.vote).length} reject
@@ -301,7 +313,7 @@ const RefundRequests: React.FC = () => {
                 </div>
 
                 {/* Vote Modal */}
-                {selectedRequest === request.id && request.status === 'PENDING' && (
+                {selectedRequest === request.id && request.status === 'PENDING' && request.requesterId !== user?.id && (
                   <FocusRestoreBoundary>
                   <div className="mt-6 p-4 bg-neutral-100 dark:bg-neutral-700 rounded-lg border border-neutral-200 dark:border-neutral-600">
                     <h4 className="text-indigo-600 dark:text-indigo-400 font-medium mb-3">
@@ -312,11 +324,9 @@ const RefundRequests: React.FC = () => {
                     <div className="mb-4 p-3 bg-blue-100 dark:bg-blue-900/20 border border-blue-300 dark:border-blue-500/30 rounded-sm text-xs text-blue-700 dark:text-blue-300">
                       <p className="font-medium mb-1">Voting Requirements:</p>
                       <ul className="space-y-1 text-blue-600 dark:text-blue-200">
-                        <li>• 50+ reputation points & 7+ days account age</li>
-                        <li>• Must have previously engaged with this post</li>
+                        <li>• One vote per request; the asker and anyone who answered the post can't vote</li>
                         <li>• Minimum 20 characters of reasoning required</li>
-                        <li>• 5-minute minimum review time</li>
-                        <li>• Max 10 votes per 24 hours</li>
+                        <li>• Voters on the winning side split 2% of the bounty in BBUX</li>
                       </ul>
                     </div>
 

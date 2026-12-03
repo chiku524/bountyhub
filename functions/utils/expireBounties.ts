@@ -1,6 +1,6 @@
 import { and, count, eq, lte } from 'drizzle-orm'
 import { createDb } from '../../src/utils/db'
-import { answers, bounties, posts, virtualWallets } from '../../drizzle/schema'
+import { answers, bounties, posts, refundRequests, virtualWallets } from '../../drizzle/schema'
 import { createBountyNotification, createSystemNotification } from '../../src/utils/notifications'
 import { updateReputation } from '../../src/utils/reputation'
 import { GovernanceService } from '../../src/utils/governance'
@@ -32,7 +32,7 @@ export function pickAutoAwardAnswer<T extends { authorId: string; upvotes: numbe
   return top && top.upvotes - top.downvotes > 0 ? top : null
 }
 
-async function refundToAsker(db: Db, bounty: { id: string; amount: number; postId: string; authorId: string; title: string }, fromStatus: 'ACTIVE' | 'EXPIRED', reason: string, now: Date) {
+export async function refundToAsker(db: Db, bounty: { id: string; amount: number; postId: string; authorId: string; title: string }, fromStatus: 'ACTIVE' | 'EXPIRED', reason: string, now: Date) {
   // Flip the status first so a concurrent run or an accept can't pay the same bounty twice.
   const claimed = await db
     .update(bounties)
@@ -153,6 +153,13 @@ async function settleExpiredBounties(db: Db, now: Date, result: BountyExpiryResu
         .where(eq(answers.postId, bounty.postId))
 
       if (candidates.some((a) => a.isAccepted)) continue
+      // Leave the bounty alone while the community is still voting on the asker's refund request.
+      const pendingRefund = await db
+        .select({ id: refundRequests.id })
+        .from(refundRequests)
+        .where(and(eq(refundRequests.bountyId, bounty.id), eq(refundRequests.status, 'PENDING')))
+        .limit(1)
+      if (pendingRefund.length > 0) continue
       const winner = pickAutoAwardAnswer(candidates, bounty.authorId)
 
       if (!winner) {

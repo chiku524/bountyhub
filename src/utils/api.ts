@@ -275,6 +275,14 @@ export class ApiClient {
     })
   }
 
+  /** Ask the community to vote on returning this post's bounty to the asker. */
+  async requestRefund(postId: string, reason: string): Promise<{ success: boolean; id: string }> {
+    return this.request('/api/refund-requests', {
+      method: 'POST',
+      body: JSON.stringify({ postId, reason }),
+    })
+  }
+
   // Wallet
   async getWalletInfo(): Promise<WalletInfo> {
     return this.request('/api/wallet')

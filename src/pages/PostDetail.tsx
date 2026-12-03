@@ -46,6 +46,10 @@ export default function PostDetail() {
   const [availableTags, setAvailableTags] = useState<Array<{ id: string; name: string; color: string; description: string | null }>>([])
   const [deleteLoading, setDeleteLoading] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [showRefundDialog, setShowRefundDialog] = useState(false)
+  const [refundReason, setRefundReason] = useState('')
+  const [refundLoading, setRefundLoading] = useState(false)
+  const [refundError, setRefundError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   // Memoize formatted dates to prevent them from changing on re-renders
@@ -199,6 +203,27 @@ export default function PostDetail() {
 
   const handleRemoveMedia = (index: number) => {
     setEditMedia(prev => prev.filter((_, i) => i !== index))
+  }
+
+  const handleRefundSubmit = async () => {
+    if (!postId) return
+    if (refundReason.trim().length < 20) {
+      setRefundError('Please explain the refund in at least 20 characters.')
+      return
+    }
+    setRefundLoading(true)
+    setRefundError(null)
+    try {
+      await api.requestRefund(postId, refundReason.trim())
+      setShowRefundDialog(false)
+      setRefundReason('')
+      toast.success('Refund request opened for community vote')
+      navigate('/refund-requests')
+    } catch (err: any) {
+      setRefundError(err?.message || 'Failed to request a refund')
+    } finally {
+      setRefundLoading(false)
+    }
   }
 
   const handleDeleteClick = () => {
@@ -417,6 +442,19 @@ export default function PostDetail() {
                       {canEdit ? 'Edit Post' : `Edit in ${editLockedHours}h`}
                     </button>
                   )}
+                  {isAuthor && !editing && post.reward && post.reward > 0 && (post.bountyStatus === 'ACTIVE' || post.bountyStatus === 'EXPIRED') ? (
+                    <button
+                      type="button"
+                      className="ml-2 px-3 py-1 border border-amber-500 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10 text-sm rounded-sm transition-colors"
+                      onClick={() => {
+                        setRefundError(null)
+                        setShowRefundDialog(true)
+                      }}
+                      title="Ask the community to vote on returning your bounty"
+                    >
+                      Request refund
+                    </button>
+                  ) : null}
                   {isAuthor && !editing && (
                     <button
                       type="button"
@@ -605,6 +643,36 @@ export default function PostDetail() {
           index={lightboxIndex}
           onIndexChange={setLightboxIndex}
         />
+        <ConfirmDialog
+          open={showRefundDialog}
+          title="Request a refund?"
+          confirmLabel="Open community vote"
+          busy={refundLoading}
+          onCancel={() => setShowRefundDialog(false)}
+          onConfirm={() => void handleRefundSubmit()}
+        >
+          <p>
+            The community votes for 48 hours. If most of at least 5 voters approve, the {post?.reward} BBUX bounty is returned to
+            your wallet. Answer authors can't vote, and the 5% fee isn't refunded. While the vote is open, the bounty won't be
+            auto-awarded.
+          </p>
+          <label htmlFor="refund-reason" className="mt-3 block text-sm font-medium">
+            Why should it be refunded?
+          </label>
+          <textarea
+            id="refund-reason"
+            value={refundReason}
+            onChange={(e) => setRefundReason(e.target.value)}
+            rows={4}
+            minLength={20}
+            maxLength={2000}
+            disabled={refundLoading}
+            className="mt-1 w-full rounded-sm border border-neutral-300 bg-white p-2 text-sm text-neutral-900 dark:border-neutral-600 dark:bg-neutral-800 dark:text-white"
+            placeholder="For example: none of the answers address the question (minimum 20 characters)"
+          />
+          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{refundReason.trim().length}/20 characters minimum</p>
+          {refundError && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{refundError}</p>}
+        </ConfirmDialog>
         <ConfirmDialog
           open={showDeleteConfirm}
           title="Delete this post?"
