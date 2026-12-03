@@ -132,8 +132,8 @@ function DocsAwareRoutes() {
         <Route path="/transactions" element={<ProtectedRoute><Transactions /></ProtectedRoute>} />
         <Route path="/refund-requests" element={<ProtectedRoute><RefundRequests /></ProtectedRoute>} />
         <Route path="/docs" element={<DocsSingle />} />
-        <Route path="/docs/platform" element={<Navigate to="/docs#platform-features" replace />} />
-        <Route path="/docs/user-guide" element={<Navigate to="/docs#user-guide" replace />} />
+        <Route path="/docs/platform" element={<Navigate to="/docs#overview" replace />} />
+        <Route path="/docs/user-guide" element={<Navigate to="/docs#getting-started" replace />} />
         <Route path="/docs/developer-guide" element={<Navigate to="/docs#developer-guide" replace />} />
         <Route path="/docs/api-reference" element={<Navigate to="/docs#api-reference" replace />} />
         <Route path="/docs/deployment-guide" element={<Navigate to="/docs#deployment" replace />} />
