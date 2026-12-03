@@ -620,6 +620,14 @@ export default {
           console.error('[scheduled] bounty expiry failed', err)
         }
         try {
+          const { createDb } = await import('../src/utils/db')
+          const { GovernanceService } = await import('../src/utils/governance')
+          const result = await GovernanceService.distributeStakingRewards(createDb(env.DB))
+          console.log('[scheduled] staking rewards', result)
+        } catch (err) {
+          console.error('[scheduled] staking rewards failed', err)
+        }
+        try {
           const { runEmailDigests } = await import('./utils/emailDigest')
           const result = await runEmailDigests(env)
           console.log('[scheduled] email digests', result)
