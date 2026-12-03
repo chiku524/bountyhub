@@ -128,6 +128,7 @@ function DocsAwareRoutes() {
         <Route path="/download" element={<Download />} />
         <Route path="/downloads" element={<Navigate to="/download" replace />} />
         <Route path="/pitch" element={<Pitch />} />
+        <Route path="/executive-summary" element={<Navigate to="/pitch" replace />} />
         <Route path="/transactions" element={<ProtectedRoute><Transactions /></ProtectedRoute>} />
         <Route path="/refund-requests" element={<ProtectedRoute><RefundRequests /></ProtectedRoute>} />
         <Route path="/docs" element={<DocsSingle />} />

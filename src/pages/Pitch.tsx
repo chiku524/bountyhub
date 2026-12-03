@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
-import { FiArrowRight, FiMonitor, FiSmartphone } from 'react-icons/fi'
+import { FiArrowRight, FiDownload, FiExternalLink, FiMonitor, FiSmartphone } from 'react-icons/fi'
 import { logoUrl } from '../utils/logoUrl'
 import { PageMetadata } from '../components/PageMetadata'
 import { ThemeToggle } from '../components/ThemeToggle'
@@ -27,11 +27,14 @@ function useRevealOnScroll() {
   }, [])
 }
 
+const PITCH_DECK_URL = '/pitch/bountyhub-pitch-deck.pdf'
+
 const SECTION_LINKS = [
   { id: 'what', label: 'What' },
   { id: 'how', label: 'How' },
   { id: 'why', label: 'Why now' },
   { id: 'product', label: 'Product' },
+  { id: 'deck', label: 'Deck' },
 ] as const
 
 /**
@@ -296,6 +299,55 @@ export default function Pitch() {
                   Tauri desktop app — so the same product is reachable from a browser tab or a tray icon.
                 </p>
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Pitch deck — PDF viewer + download */}
+        <section
+          id="deck"
+          className="scroll-mt-20 border-t border-black/5 bg-black/[0.03] dark:border-white/10 dark:bg-white/[0.03]"
+        >
+          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 md:py-28">
+            <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between" data-pitch-reveal>
+              <div className="max-w-2xl">
+                <p className="font-[family-name:var(--pitch-body)] text-xs font-semibold uppercase tracking-[0.2em] text-amber-700 dark:text-amber-400">
+                  Pitch deck
+                </p>
+                <h2 className="mt-3 font-[family-name:var(--pitch-display)] text-3xl font-bold tracking-tight sm:text-4xl">
+                  The full story in 12 slides.
+                </h2>
+                <p className="mt-4 font-[family-name:var(--pitch-body)] text-base text-[var(--pitch-muted)] sm:text-lg">
+                  Problem, product walkthrough, community consensus, market, business model and the team.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href={PITCH_DECK_URL}
+                  download="BountyHub-pitch-deck.pdf"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-amber-500 px-5 text-sm font-semibold text-neutral-950 transition hover:bg-amber-400"
+                >
+                  <FiDownload className="h-4 w-4" aria-hidden />
+                  Download PDF
+                </a>
+                <a
+                  href={PITCH_DECK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-black/15 px-5 text-sm font-medium transition hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
+                >
+                  <FiExternalLink className="h-4 w-4" aria-hidden />
+                  Open in new tab
+                </a>
+              </div>
+            </div>
+            <div className="mt-10 overflow-hidden rounded-2xl border border-black/10 shadow-xl dark:border-white/10" data-pitch-reveal>
+              <iframe
+                src={`${PITCH_DECK_URL}#view=FitH`}
+                title="BountyHub pitch deck (PDF)"
+                className="aspect-[16/9] min-h-[320px] w-full bg-neutral-900"
+                loading="lazy"
+              />
             </div>
           </div>
         </section>
