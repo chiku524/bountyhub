@@ -2,8 +2,9 @@ import { Hono } from 'hono'
 import { createDb } from '../../../../src/utils/db'
 import { getUserIdFromSession } from '../../../../src/utils/auth'
 import { bugBountyCampaigns, bugSubmissions, githubRepositories, users, profiles } from '../../../../drizzle/schema'
-import { eq, sql, desc, and, notInArray } from 'drizzle-orm'
+import { eq, ne, sql, desc, and, notInArray } from 'drizzle-orm'
 import { creditRefund, debitWallet, isNonNegativeAmount, roundBbux } from '../../../utils/bugBountyEscrow'
+import { canTransition, getViewer } from '../../../utils/bugBountyAccess'
 
 interface Env {
   DB: any
@@ -34,6 +35,14 @@ app.get('/', async (c) => {
     if (ownerId) conditions.push(eq(bugBountyCampaigns.ownerId, ownerId))
     if (isPublic !== undefined) {
       conditions.push(eq(bugBountyCampaigns.isPublic, isPublic === 'true'))
+    }
+
+    // Drafts and private campaigns only show up in their owner's own list.
+    const viewer = await getViewer(c.get('sessionId'), db)
+    const ownList = Boolean(viewer && ownerId && ownerId === viewer.id)
+    if (!ownList) {
+      conditions.push(ne(bugBountyCampaigns.status, 'DRAFT'))
+      if (isPublic === undefined) conditions.push(eq(bugBountyCampaigns.isPublic, true))
     }
 
     // Get total count
@@ -136,18 +145,34 @@ app.get('/:id', async (c) => {
     }
 
     const item = result[0]
-    
+
+    // A draft isn't open yet, so only its owner (or an admin) can see it.
+    if (item.campaign.status === 'DRAFT') {
+      const viewer = await getViewer(c.get('sessionId'), db)
+      if (!viewer || (viewer.id !== item.campaign.ownerId && !viewer.isAdmin)) {
+        return c.json({ error: 'Campaign not found' }, 404)
+      }
+    }
+
     // Get submissions count (count from bugSubmissions, not campaigns)
     const submissionsResult = await db
       .select({ count: sql<number>`count(*)` })
       .from(bugSubmissions)
       .where(eq(bugSubmissions.campaignId, campaignId))
 
+    // What has actually been paid out, so a closed campaign can show what was
+    // spent versus what went back to the owner.
+    const [awarded] = await db
+      .select({ total: sql<number>`coalesce(sum(${bugSubmissions.rewardAmount}), 0)` })
+      .from(bugSubmissions)
+      .where(and(eq(bugSubmissions.campaignId, campaignId), eq(bugSubmissions.status, 'AWARDED')))
+
     return c.json({
       ...item.campaign,
       owner: item.owner,
       repository: item.repository,
       submissionsCount: Number(submissionsResult[0]?.count || 0),
+      awardedTotal: roundBbux(Number(awarded?.total || 0)),
     })
   } catch (error) {
     console.error('Error fetching campaign:', error)
@@ -185,12 +210,19 @@ app.post('/', async (c) => {
       endDate,
       isPublic,
       allowTeamBounties,
+      status,
     } = body
 
     // Validate required fields
     if (!title || !description) {
       return c.json({ error: 'Title and description are required' }, 400)
     }
+
+    // A campaign starts as a draft unless the owner opens it straight away.
+    if (status !== undefined && status !== 'DRAFT' && status !== 'ACTIVE') {
+      return c.json({ error: 'A new campaign must start as DRAFT or ACTIVE' }, 400)
+    }
+    const initialStatus: 'DRAFT' | 'ACTIVE' = status === 'ACTIVE' ? 'ACTIVE' : 'DRAFT'
 
     const budget = roundBbux(totalBudget ?? 0)
     const min = minReward ?? 0
@@ -205,6 +237,10 @@ app.post('/', async (c) => {
 
     if (max > budget) {
       return c.json({ error: 'Maximum reward cannot exceed the total budget' }, 400)
+    }
+
+    if (initialStatus === 'ACTIVE' && (budget <= 0 || budget < min)) {
+      return c.json({ error: 'An active campaign needs a budget of at least its minimum reward (and more than 0)' }, 400)
     }
 
     // Validate repository if provided
@@ -236,7 +272,7 @@ app.post('/', async (c) => {
       description,
       ownerId: userId,
       repositoryId: repositoryId || null,
-      status: 'DRAFT' as const,
+      status: initialStatus,
       totalBudget: budget,
       remainingBudget: budget,
       budgetEscrowed: true,
@@ -320,6 +356,12 @@ app.put('/:id', async (c) => {
     if (closing && body.totalBudget !== undefined) {
       return c.json({ error: 'Change the budget and close the campaign in separate requests' }, 400)
     }
+    if (nextStatus !== undefined && !canTransition(current.status, nextStatus)) {
+      return c.json({ error: `A ${current.status.toLowerCase()} campaign can't be moved to ${nextStatus.toLowerCase()}` }, 409)
+    }
+    if (nextStatus === 'ACTIVE' && body.totalBudget !== undefined) {
+      return c.json({ error: 'Change the budget and activate the campaign in separate requests' }, 400)
+    }
 
     const min = body.minReward !== undefined ? body.minReward : current.minReward
     const max = body.maxReward !== undefined ? body.maxReward : current.maxReward
@@ -328,6 +370,10 @@ app.put('/:id', async (c) => {
     }
     if (min > max) {
       return c.json({ error: 'Minimum reward cannot exceed maximum reward' }, 400)
+    }
+    // Opening a campaign only makes sense if it can pay at least one minimum reward.
+    if (nextStatus === 'ACTIVE' && (current.remainingBudget <= 0 || current.remainingBudget < min)) {
+      return c.json({ error: `This campaign needs at least ${Math.max(min, 0)} BBUX of budget left (and more than 0) before it can accept reports. Raise the budget first.` }, 400)
     }
 
     // Only update provided fields
@@ -354,9 +400,9 @@ app.put('/:id', async (c) => {
     }
     if (body.minReward !== undefined) updateData.minReward = min
     if (body.maxReward !== undefined) updateData.maxReward = max
-    if (body.scope !== undefined) updateData.scope = JSON.stringify(body.scope)
-    if (body.rules !== undefined) updateData.rules = JSON.stringify(body.rules)
-    if (body.severityLevels !== undefined) updateData.severityLevels = JSON.stringify(body.severityLevels)
+    if (body.scope !== undefined) updateData.scope = body.scope === null ? null : JSON.stringify(body.scope)
+    if (body.rules !== undefined) updateData.rules = body.rules === null ? null : JSON.stringify(body.rules)
+    if (body.severityLevels !== undefined) updateData.severityLevels = body.severityLevels === null ? null : JSON.stringify(body.severityLevels)
     if (body.startDate !== undefined) updateData.startDate = body.startDate ? new Date(body.startDate) : null
     if (body.endDate !== undefined) updateData.endDate = body.endDate ? new Date(body.endDate) : null
     if (body.isPublic !== undefined) updateData.isPublic = body.isPublic

@@ -215,10 +215,10 @@ export default function BugBountyCampaigns() {
                         ({((campaign.totalBudget - campaign.remainingBudget) / campaign.totalBudget * 100).toFixed(0)}% used)
                       </span>
                     </div>
-                    {campaign.submissionCount !== undefined && (
+                    {campaign.submissionsCount !== undefined && (
                       <div className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
                         <FiUsers className="w-4 h-4" />
-                        <span>{campaign.submissionCount} submission{campaign.submissionCount !== 1 ? 's' : ''}</span>
+                        <span>{campaign.submissionsCount} submission{campaign.submissionsCount !== 1 ? 's' : ''}</span>
                       </div>
                     )}
                   </div>

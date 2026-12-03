@@ -240,7 +240,11 @@ export interface BugBountyCampaign {
   allowTeamBounties: boolean
   createdAt: string
   updatedAt: string
-  submissionCount?: number
+  /** Number of reports sent to this campaign. */
+  submissionsCount?: number
+  /** BBUX paid out in awards so far (single-campaign endpoint only). */
+  awardedTotal?: number
+  budgetEscrowed?: boolean
 }
 
 // Bug Submission types
@@ -249,9 +253,12 @@ export interface BugSubmission {
   campaignId: string
   campaign?: BugBountyCampaign
   submitterId: string
-  submitter?: User
-  title: string
-  description: string
+  submitter?: { id: string; username: string; avatarUrl?: string | null } | null
+  /** Title and details are null when the viewer isn't the campaign owner, an admin or the reporter. */
+  title: string | null
+  description: string | null
+  /** True when the report's details were hidden from this viewer. */
+  redacted?: boolean
   severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO'
   status: 'SUBMITTED' | 'REVIEWING' | 'VERIFIED' | 'REJECTED' | 'DUPLICATE' | 'RESOLVED' | 'AWARDED'
   rewardAmount?: number
@@ -268,6 +275,9 @@ export interface BugSubmission {
   createdAt: string
   updatedAt: string
   verificationHistory?: BugSubmissionVerification[]
+  /** Returned by the single-report endpoint. */
+  verifications?: BugSubmissionVerification[]
+  canReview?: boolean
 }
 
 // Bug Submission Verification types
