@@ -248,6 +248,11 @@ export default function PostDetail() {
       }
     } catch (err: any) {
       toast.error(err?.message || 'Failed to delete post. Please try again.')
+      if (err?.errorData?.code === 'BOUNTY_HAS_ANSWERS') {
+        // Point the asker at the route that is open to them.
+        setRefundError(null)
+        setShowRefundDialog(true)
+      }
     } finally {
       setDeleteLoading(false)
       setShowDeleteConfirm(false)
@@ -683,8 +688,11 @@ export default function PostDetail() {
           onConfirm={() => void handleDeleteConfirm()}
         >
           <p>This removes the post, its answers and its chat. It can't be undone.</p>
-          {post?.reward && post.reward > 0 && post.bountyStatus === 'ACTIVE' ? (
-            <p className="mt-2 text-amber-700 dark:text-amber-300">The {post.reward} BBUX bounty will be refunded to your wallet.</p>
+          {post?.reward && post.reward > 0 && (post.bountyStatus === 'ACTIVE' || post.bountyStatus === 'EXPIRED') ? (
+            <p className="mt-2 text-amber-700 dark:text-amber-300">
+              If nobody has answered yet, the {post.reward} BBUX bounty is refunded to your wallet. Once there are answers, you
+              can't delete the post while the bounty is open. Accept an answer or request a refund instead.
+            </p>
           ) : null}
         </ConfirmDialog>
       </div>
