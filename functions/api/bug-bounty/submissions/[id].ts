@@ -1,15 +1,45 @@
 import { Hono } from 'hono'
 import { createDb } from '../../../../src/utils/db'
 import { getUserIdFromSession } from '../../../../src/utils/auth'
-import { bugSubmissions, bugSubmissionVerifications, bugBountyCampaigns, users } from '../../../../drizzle/schema'
+import { bugSubmissions, bugSubmissionVerifications, bugBountyCampaigns, users, profiles } from '../../../../drizzle/schema'
 import { eq, ne, desc, and, gte, sql } from 'drizzle-orm'
 import { creditPayout, debitWallet, roundBbux } from '../../../utils/bugBountyEscrow'
+import { canReadSubmission, getViewer } from '../../../utils/bugBountyAccess'
 
 interface Env {
   DB: any
 }
 
 const app = new Hono<{ Bindings: Env }>()
+
+/** Which review step a submission status belongs to in its history. */
+function verificationStepFor(status: string): 'INITIAL_REVIEW' | 'VERIFICATION' | 'FINAL_REVIEW' {
+  switch (status) {
+    case 'SUBMITTED':
+    case 'REVIEWING':
+      return 'INITIAL_REVIEW'
+    case 'RESOLVED':
+    case 'AWARDED':
+      return 'FINAL_REVIEW'
+    default:
+      return 'VERIFICATION'
+  }
+}
+
+/** How a submission status change is recorded in its review history. */
+function verificationStatusFor(status: string): 'PENDING' | 'IN_PROGRESS' | 'APPROVED' | 'REJECTED' {
+  switch (status) {
+    case 'SUBMITTED':
+      return 'PENDING'
+    case 'REVIEWING':
+      return 'IN_PROGRESS'
+    case 'REJECTED':
+    case 'DUPLICATE':
+      return 'REJECTED'
+    default:
+      return 'APPROVED'
+  }
+}
 
 // GET single submission
 app.get(async (c) => {
@@ -31,6 +61,35 @@ app.get(async (c) => {
       return c.json({ error: 'Submission not found' }, 404)
     }
 
+    const [campaign] = await db
+      .select({
+        id: bugBountyCampaigns.id,
+        title: bugBountyCampaigns.title,
+        ownerId: bugBountyCampaigns.ownerId,
+        status: bugBountyCampaigns.status,
+        minReward: bugBountyCampaigns.minReward,
+        maxReward: bugBountyCampaigns.maxReward,
+        remainingBudget: bugBountyCampaigns.remainingBudget,
+        severityLevels: bugBountyCampaigns.severityLevels,
+      })
+      .from(bugBountyCampaigns)
+      .where(eq(bugBountyCampaigns.id, submission[0].campaignId))
+      .limit(1)
+
+    // Reports can describe unpatched vulnerabilities, so only the campaign owner,
+    // an admin and the reporter can open one.
+    const viewer = await getViewer(c.get('sessionId'), db)
+    if (!campaign || !canReadSubmission(viewer, campaign.ownerId, submission[0].submitterId)) {
+      return c.json({ error: viewer ? 'Only the campaign owner and the reporter can view this submission' : 'Sign in to view this submission' }, viewer ? 403 : 401)
+    }
+
+    const [submitter] = await db
+      .select({ id: users.id, username: users.username, avatarUrl: profiles.profilePicture })
+      .from(users)
+      .leftJoin(profiles, eq(users.id, profiles.userId))
+      .where(eq(users.id, submission[0].submitterId))
+      .limit(1)
+
     // Get verification history
     const verifications = await db
       .select()
@@ -40,7 +99,10 @@ app.get(async (c) => {
 
     return c.json({
       ...submission[0],
+      submitter: submitter ?? null,
+      campaign,
       verifications,
+      canReview: Boolean(viewer && (viewer.isAdmin || viewer.id === campaign.ownerId)),
     })
   } catch (error) {
     console.error('Error fetching submission:', error)
@@ -247,9 +309,10 @@ app.put(async (c) => {
           id: crypto.randomUUID(),
           submissionId,
           verifierId: userId,
-          step: 'VERIFICATION' as const,
-          status: (body.status === 'VERIFIED' || body.status === 'AWARDED' ? 'APPROVED' : 'REJECTED') as 'PENDING' | 'IN_PROGRESS' | 'APPROVED' | 'REJECTED',
-          notes: body.verificationNotes || null,
+          step: verificationStepFor(body.status),
+          status: verificationStatusFor(body.status),
+          // Only log notes that are new, so resending the same notes doesn't repeat them.
+          notes: body.verificationNotes && body.verificationNotes !== submission[0].verificationNotes ? body.verificationNotes : null,
           createdAt: new Date(),
           updatedAt: new Date(),
         })

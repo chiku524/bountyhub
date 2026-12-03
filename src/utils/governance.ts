@@ -1,4 +1,4 @@
-import { eq, desc, and, gte } from 'drizzle-orm'
+import { eq, desc, and, gte, isNull, sql } from 'drizzle-orm'
 import { 
   virtualWallets, 
   governanceStakes, 
@@ -28,6 +28,24 @@ export interface UserGovernanceStats {
   votingPower: number
   governanceParticipation: number
   lastRewardAt: string | null
+}
+
+export const STAKING_DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Staking reward owed to one stake at `now`: whole days since its last payout (or since it was
+ * staked) times amount times daily rate. `nextRewardAt` is the anchor moved forward by exactly the
+ * days paid, so a partial day carries over to the next run instead of being lost.
+ */
+export function stakingPayout(
+  stake: { amount: number; stakedAt: Date; lastRewardAt: Date | null },
+  now: Date,
+  dailyRate: number
+): { days: number; amount: number; nextRewardAt: Date } {
+  const anchor = new Date(stake.lastRewardAt ?? stake.stakedAt)
+  const days = Math.max(0, Math.floor((now.getTime() - anchor.getTime()) / STAKING_DAY_MS))
+  const amount = days > 0 && stake.amount > 0 && dailyRate > 0 ? stake.amount * dailyRate * days : 0
+  return { days, amount, nextRewardAt: new Date(anchor.getTime() + days * STAKING_DAY_MS) }
 }
 
 export class GovernanceService {
@@ -188,7 +206,15 @@ export class GovernanceService {
     amount: number
   ): Promise<{ success: boolean; error?: string }> {
     try {
-      // Check user's balance
+      const now = new Date()
+      // Check if user already has a stake. Pay out what it has earned so far before the amount
+      // changes, so the added BBUX only earns from now on (no topping up just before a payout).
+      const existingStake = await db.select().from(governanceStakes).where(eq(governanceStakes.userId, userId)).limit(1)
+      if (existingStake.length > 0) {
+        await this.settleStake(db, existingStake[0], now, { resetAnchor: true })
+      }
+
+      // Check user's balance (after the payout above, which may have credited the wallet)
       const userWallet = await db.select().from(virtualWallets).where(eq(virtualWallets.userId, userId)).limit(1)
       if (userWallet.length === 0) {
         return { success: false, error: 'User wallet not found' }
@@ -199,16 +225,24 @@ export class GovernanceService {
         return { success: false, error: 'Insufficient balance' }
       }
 
-      // Check if user already has a stake
-      const existingStake = await db.select().from(governanceStakes).where(eq(governanceStakes.userId, userId)).limit(1)
-      
+      // Take the BBUX from the wallet first, only if it still covers the amount
+      const debited = await db.update(virtualWallets)
+        .set({
+          balance: sql`${virtualWallets.balance} - ${amount}`,
+          updatedAt: now
+        })
+        .where(and(eq(virtualWallets.userId, userId), gte(virtualWallets.balance, amount)))
+        .returning({ id: virtualWallets.id })
+      if (debited.length === 0) {
+        return { success: false, error: 'Insufficient balance' }
+      }
+
       if (existingStake.length > 0) {
         // Update existing stake
-        const stake = existingStake[0]
         await db.update(governanceStakes)
           .set({
-            amount: stake.amount + amount,
-            updatedAt: new Date()
+            amount: sql`${governanceStakes.amount} + ${amount}`,
+            updatedAt: now
           })
           .where(eq(governanceStakes.userId, userId))
       } else {
@@ -226,13 +260,6 @@ export class GovernanceService {
         })
       }
 
-      // Update user's virtual wallet
-      await db.update(virtualWallets)
-        .set({
-          balance: wallet.balance - amount,
-          updatedAt: new Date()
-        })
-        .where(eq(virtualWallets.userId, userId))
 
       // Log transparency
       await this.logTransparency(db, {
@@ -284,25 +311,29 @@ export class GovernanceService {
         return { success: false, error: 'Insufficient staked amount' }
       }
 
-      // Update stake
-      await db.update(governanceStakes)
+      // Pay out whole days earned on the current amount before it shrinks
+      const now = new Date()
+      await this.settleStake(db, stake, now, { resetAnchor: true })
+
+      // Update stake (only if the amount hasn't dropped below this since it was read)
+      const reduced = await db.update(governanceStakes)
         .set({
-          amount: stake.amount - amount,
-          updatedAt: new Date()
+          amount: sql`${governanceStakes.amount} - ${amount}`,
+          updatedAt: now
         })
-        .where(eq(governanceStakes.userId, userId))
+        .where(and(eq(governanceStakes.userId, userId), gte(governanceStakes.amount, amount)))
+        .returning({ id: governanceStakes.id })
+      if (reduced.length === 0) {
+        return { success: false, error: 'Insufficient staked amount' }
+      }
 
       // Update user's virtual wallet
-      const userWallet = await db.select().from(virtualWallets).where(eq(virtualWallets.userId, userId)).limit(1)
-      if (userWallet.length > 0) {
-        const wallet = userWallet[0]
-        await db.update(virtualWallets)
-          .set({
-            balance: wallet.balance + amount,
-            updatedAt: new Date()
-          })
-          .where(eq(virtualWallets.userId, userId))
-      }
+      await db.update(virtualWallets)
+        .set({
+          balance: sql`${virtualWallets.balance} + ${amount}`,
+          updatedAt: now
+        })
+        .where(eq(virtualWallets.userId, userId))
 
       // Log transparency
       await this.logTransparency(db, {
@@ -357,8 +388,8 @@ export class GovernanceService {
       // Update user's virtual wallet
       await db.update(virtualWallets)
         .set({
-          balance: balanceAfter,
-          totalEarned: wallet.totalEarned + amount,
+          balance: sql`${virtualWallets.balance} + ${amount}`,
+          totalEarned: sql`${virtualWallets.totalEarned} + ${amount}`,
           updatedAt: new Date()
         })
         .where(eq(virtualWallets.userId, userId))
@@ -407,45 +438,97 @@ export class GovernanceService {
   }
 
   /**
-   * Distribute staking rewards to all active stakers
+   * Pays one stake every whole day that has passed since its last payout (or since it was staked).
+   *
+   * The stake's `lastRewardAt` is moved forward first, with a compare-and-set on its old value, so
+   * two runs at the same moment (the hourly cron and an admin trigger, say) can't both pay the same
+   * days. If the wallet credit then fails, the claim is undone so the days are paid on the next run.
+   *
+   * With `resetAnchor`, the anchor moves to `now` instead of the end of the last whole day paid.
+   * Stake changes use it so a new amount only earns from the moment it was staked.
    */
-  static async distributeStakingRewards(db: Db): Promise<{ success: boolean; totalDistributed: number; error?: string }> {
+  static async settleStake(
+    db: Db,
+    stake: { id: string; userId: string; amount: number; stakedAt: Date; lastRewardAt: Date | null },
+    now: Date = new Date(),
+    options: { resetAnchor?: boolean } = {}
+  ): Promise<{ paid: number; claimed: boolean }> {
+    const anchorWhere = stake.lastRewardAt
+      ? eq(governanceStakes.lastRewardAt, stake.lastRewardAt)
+      : isNull(governanceStakes.lastRewardAt)
+
+    const owesDays = stakingPayout(stake, now, 0).days >= 1 && stake.amount > 0
+    const dailyRate = owesDays ? (await this.getUserStakingRewardRate(db, stake.userId)).totalRate : 0
+    const payout = stakingPayout(stake, now, dailyRate)
+    const nextAnchor = options.resetAnchor ? now : payout.nextRewardAt
+
+    if (payout.amount <= 0) {
+      if (!options.resetAnchor) return { paid: 0, claimed: false }
+      const moved = await db
+        .update(governanceStakes)
+        .set({ lastRewardAt: now, updatedAt: now })
+        .where(and(eq(governanceStakes.id, stake.id), anchorWhere))
+        .returning({ id: governanceStakes.id })
+      return { paid: 0, claimed: moved.length > 0 }
+    }
+
+    const claimed = await db
+      .update(governanceStakes)
+      .set({
+        lastRewardAt: nextAnchor,
+        totalRewardsEarned: sql`${governanceStakes.totalRewardsEarned} + ${payout.amount}`,
+        updatedAt: now
+      })
+      .where(and(eq(governanceStakes.id, stake.id), anchorWhere))
+      .returning({ id: governanceStakes.id })
+    if (claimed.length === 0) return { paid: 0, claimed: false }
+
+    const reward = await this.giveActivityReward(db, stake.userId, payout.amount, 'STAKING', stake.id, 'stake')
+    if (!reward.success) {
+      await db
+        .update(governanceStakes)
+        .set({
+          lastRewardAt: stake.lastRewardAt,
+          totalRewardsEarned: sql`${governanceStakes.totalRewardsEarned} - ${payout.amount}`,
+          updatedAt: now
+        })
+        .where(and(eq(governanceStakes.id, stake.id), eq(governanceStakes.lastRewardAt, nextAnchor)))
+      throw new Error(reward.error || 'Failed to credit staking reward')
+    }
+    return { paid: payout.amount, claimed: true }
+  }
+
+  /**
+   * Distribute staking rewards to all active stakers. Runs hourly from the Worker's scheduled
+   * handler; each stake is paid once per whole day, so extra runs pay nothing.
+   */
+  static async distributeStakingRewards(
+    db: Db,
+    now: Date = new Date()
+  ): Promise<{ success: boolean; totalDistributed: number; stakesPaid: number; errors: number; error?: string }> {
     try {
       const activeStakes = await db.select().from(governanceStakes).where(eq(governanceStakes.isActive, true))
       let totalDistributed = 0
+      let stakesPaid = 0
+      let errors = 0
 
       for (const stake of activeStakes) {
-        const daysSinceLastReward = stake.lastRewardAt 
-          ? Math.floor((Date.now() - new Date(stake.lastRewardAt).getTime()) / (1000 * 60 * 60 * 24))
-          : Math.floor((Date.now() - new Date(stake.stakedAt).getTime()) / (1000 * 60 * 60 * 24))
-
-        if (daysSinceLastReward >= 1) {
-          // Get user's personalized reward rate
-          const userRateInfo = await this.getUserStakingRewardRate(db, stake.userId)
-          const dailyRate = userRateInfo.totalRate
-          
-          const rewardAmount = stake.amount * dailyRate * daysSinceLastReward
-          
-          if (rewardAmount > 0) {
-            await this.giveActivityReward(db, stake.userId, rewardAmount, 'STAKING', stake.id, 'stake')
-            totalDistributed += rewardAmount
-
-            // Update stake's last reward time
-            await db.update(governanceStakes)
-              .set({
-                lastRewardAt: new Date(),
-                totalRewardsEarned: stake.totalRewardsEarned + rewardAmount,
-                updatedAt: new Date()
-              })
-              .where(eq(governanceStakes.id, stake.id))
+        try {
+          const { paid } = await this.settleStake(db, stake, now)
+          if (paid > 0) {
+            totalDistributed += paid
+            stakesPaid++
           }
+        } catch (err) {
+          errors++
+          console.error('Error paying staking reward for stake', stake.id, err)
         }
       }
 
-      return { success: true, totalDistributed }
+      return { success: errors === 0, totalDistributed, stakesPaid, errors }
     } catch (error) {
       console.error('Error distributing staking rewards:', error)
-      return { success: false, totalDistributed: 0, error: 'Failed to distribute staking rewards' }
+      return { success: false, totalDistributed: 0, stakesPaid: 0, errors: 1, error: 'Failed to distribute staking rewards' }
     }
   }
 

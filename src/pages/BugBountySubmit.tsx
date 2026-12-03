@@ -111,7 +111,7 @@ export default function BugBountySubmit() {
     }
 
     try {
-      await api.createBugSubmission(campaignId, {
+      const created = await api.createBugSubmission(campaignId, {
         title: title.trim(),
         description: description.trim(),
         severity,
@@ -120,7 +120,7 @@ export default function BugBountySubmit() {
         suggestedFix: suggestedFix.trim() || undefined,
       })
       clearDraft()
-      navigate(`/bug-bounty/campaigns/${campaignId}`)
+      navigate(`/bug-bounty/submissions/${created.id}`)
     } catch (err: any) {
       setError(err?.message || err?.errorData?.error || 'Failed to submit bug')
     } finally {

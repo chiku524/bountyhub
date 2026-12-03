@@ -70,6 +70,7 @@ const BugBountyCampaigns = lazy(() => import('./pages/BugBountyCampaigns'))
 const BugBountyCampaignCreate = lazy(() => import('./pages/BugBountyCampaignCreate'))
 const BugBountyCampaignDetail = lazy(() => import('./pages/BugBountyCampaignDetail'))
 const BugBountySubmit = lazy(() => import('./pages/BugBountySubmit'))
+const BugBountySubmissionDetail = lazy(() => import('./pages/BugBountySubmissionDetail'))
 const Repositories = lazy(() => import('./pages/Repositories'))
 const RepositoryDetail = lazy(() => import('./pages/RepositoryDetail'))
 const Contributions = lazy(() => import('./pages/Contributions'))
@@ -146,6 +147,8 @@ function DocsAwareRoutes() {
         <Route path="/bug-bounty/campaigns/create" element={<ProtectedRoute><BugBountyCampaignCreate /></ProtectedRoute>} />
         <Route path="/bug-bounty/campaigns/:id" element={<BugBountyCampaignDetail />} />
         <Route path="/bug-bounty/campaigns/:id/submit" element={<ProtectedRoute><BugBountySubmit /></ProtectedRoute>} />
+        <Route path="/bug-bounty/campaigns/:id/edit" element={<ProtectedRoute><BugBountyCampaignCreate /></ProtectedRoute>} />
+        <Route path="/bug-bounty/submissions/:id" element={<ProtectedRoute title="Sign in to view this report"><BugBountySubmissionDetail /></ProtectedRoute>} />
         <Route path="/repositories" element={<ProtectedRoute title="Sign in to view repositories"><Repositories /></ProtectedRoute>} />
         <Route path="/repositories/:id" element={<ProtectedRoute><RepositoryDetailRoute /></ProtectedRoute>} />
         <Route path="/contributions" element={<ProtectedRoute title="Sign in to view contributions"><Contributions /></ProtectedRoute>} />

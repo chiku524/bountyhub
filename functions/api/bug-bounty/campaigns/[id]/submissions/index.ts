@@ -3,6 +3,7 @@ import { createDb } from '../../../../../../src/utils/db'
 import { getUserIdFromSession } from '../../../../../../src/utils/auth'
 import { bugSubmissions, bugBountyCampaigns, users, profiles } from '../../../../../../drizzle/schema'
 import { eq, sql, desc, and } from 'drizzle-orm'
+import { canReadSubmission, getViewer, redactSubmission } from '../../../../../utils/bugBountyAccess'
 
 interface Env {
   DB: any
@@ -34,6 +35,11 @@ app.get(async (c) => {
       .limit(1)
 
     if (!campaign[0]) {
+      return c.json({ error: 'Campaign not found' }, 404)
+    }
+
+    const viewer = await getViewer(c.get('sessionId'), db)
+    if (campaign[0].status === 'DRAFT' && !(viewer && (viewer.isAdmin || viewer.id === campaign[0].ownerId))) {
       return c.json({ error: 'Campaign not found' }, 404)
     }
 
@@ -73,10 +79,13 @@ app.get(async (c) => {
       .offset(offset)
 
     return c.json({
-      submissions: submissions.map((item: any) => ({
-        ...item.submission,
-        submitter: item.submitter,
-      })),
+      // Report details stay private to the owner, admins and the reporter.
+      submissions: submissions.map((item: any) => {
+        const full = { ...item.submission, submitter: item.submitter }
+        return canReadSubmission(viewer, campaign[0].ownerId, item.submission.submitterId)
+          ? { ...full, redacted: false }
+          : redactSubmission(full)
+      }),
       pagination: {
         page,
         limit,
@@ -123,6 +132,11 @@ app.post(async (c) => {
 
     if (campaign[0].status !== 'ACTIVE') {
       return c.json({ error: 'Campaign is not active' }, 400)
+    }
+
+    // Owners pay the awards, so they can't report bugs to their own campaign.
+    if (campaign[0].ownerId === userId) {
+      return c.json({ error: "You can't submit a report to your own campaign" }, 403)
     }
 
     const body = await c.req.json()

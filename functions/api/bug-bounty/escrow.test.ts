@@ -174,3 +174,100 @@ describe('bug bounty budget escrow', () => {
     expect(await balance(owner)).toBe(300)
   })
 })
+
+describe('bug bounty campaign lifecycle', () => {
+  const setStatus = (id: string, user: string, status: string) =>
+    call('PUT', `/api/bug-bounty/campaigns/${id}`, user, { status })
+
+  it('can open a campaign straight away at creation', async () => {
+    const res = await call('POST', '/api/bug-bounty/campaigns', owner, { title: 'T', description: 'D', totalBudget: 100, minReward: 10, maxReward: 50, status: 'ACTIVE' })
+    expect(res.status).toBe(201)
+    const campaign = await res.json() as any
+    expect(campaign.status).toBe('ACTIVE')
+    expect((await call('POST', `/api/bug-bounty/campaigns/${campaign.id}/submissions`, hunter, { title: 'Bug', description: 'D', severity: 'LOW' })).status).toBe(201)
+  })
+
+  it('moves through draft, active, paused and completed, and refuses invalid moves', async () => {
+    const campaign = await (await createCampaign(owner, 200)).json() as any
+    expect(campaign.status).toBe('DRAFT')
+    expect((await setStatus(campaign.id, owner, 'PAUSED')).status).toBe(409)
+    expect((await setStatus(campaign.id, hunter, 'ACTIVE')).status).toBe(403)
+    expect((await setStatus(campaign.id, owner, 'ACTIVE')).status).toBe(200)
+    expect((await setStatus(campaign.id, owner, 'DRAFT')).status).toBe(409)
+
+    const sub = await submit(campaign.id, hunter)
+    expect((await setStatus(campaign.id, owner, 'PAUSED')).status).toBe(200)
+    // Paused campaigns take no new reports but can still pay the ones they have.
+    expect((await call('POST', `/api/bug-bounty/campaigns/${campaign.id}/submissions`, hunter, { title: 'Bug', description: 'D', severity: 'LOW' })).status).toBe(400)
+    expect((await award(sub, owner, 50)).status).toBe(200)
+    expect((await setStatus(campaign.id, owner, 'ACTIVE')).status).toBe(200)
+    expect((await setStatus(campaign.id, owner, 'COMPLETED')).status).toBe(200)
+    expect(await balance(owner)).toBe(450)
+    expect(await balance(hunter)).toBe(50)
+  })
+
+  it('cancelling a draft returns its budget', async () => {
+    const campaign = await (await createCampaign(owner, 200)).json() as any
+    expect(await balance(owner)).toBe(300)
+    expect((await setStatus(campaign.id, owner, 'CANCELLED')).status).toBe(200)
+    expect(await balance(owner)).toBe(500)
+  })
+
+  it('will not open a campaign that cannot pay a minimum reward', async () => {
+    const campaign = await (await createCampaign(owner, 0, 0, 0)).json() as any
+    expect((await setStatus(campaign.id, owner, 'ACTIVE')).status).toBe(400)
+  })
+
+  it('keeps drafts out of public view', async () => {
+    const campaign = await (await createCampaign(owner, 100)).json() as any
+    expect((await call('GET', `/api/bug-bounty/campaigns/${campaign.id}`, hunter)).status).toBe(404)
+    expect((await call('GET', `/api/bug-bounty/campaigns/${campaign.id}`, owner)).status).toBe(200)
+    const publicList = await (await call('GET', '/api/bug-bounty/campaigns', hunter)).json() as any
+    expect(publicList.campaigns.some((c: any) => c.id === campaign.id)).toBe(false)
+    const ownList = await (await call('GET', `/api/bug-bounty/campaigns?ownerId=${owner}`, owner)).json() as any
+    expect(ownList.campaigns.some((c: any) => c.id === campaign.id)).toBe(true)
+  })
+
+  it('stops owners reporting to their own campaign', async () => {
+    const campaign = await (await createCampaign(owner, 100)).json() as any
+    await setStatus(campaign.id, owner, 'ACTIVE')
+    expect((await call('POST', `/api/bug-bounty/campaigns/${campaign.id}/submissions`, owner, { title: 'Bug', description: 'D', severity: 'LOW' })).status).toBe(403)
+  })
+
+  it('shows report details only to the owner, an admin and the reporter', async () => {
+    const campaign = await (await createCampaign(owner, 100)).json() as any
+    await setStatus(campaign.id, owner, 'ACTIVE')
+    const sub = await submit(campaign.id, hunter)
+    const stranger = `stranger${n}`
+    const admin = `admin${n}`
+    await addUser(stranger, 0)
+    await addUser(admin, 0, 'admin')
+
+    for (const user of [owner, hunter, admin]) {
+      const res = await call('GET', `/api/bug-bounty/submissions/${sub}`, user)
+      expect(res.status).toBe(200)
+      expect((await res.json() as any).title).toBe('Bug')
+    }
+    expect((await call('GET', `/api/bug-bounty/submissions/${sub}`, stranger)).status).toBe(403)
+    expect((await call('GET', `/api/bug-bounty/submissions/${sub}`, 'nobody')).status).toBe(401)
+
+    const asOwner = await (await call('GET', `/api/bug-bounty/campaigns/${campaign.id}/submissions`, owner)).json() as any
+    expect(asOwner.submissions[0].description).toBe('D')
+    const asStranger = await (await call('GET', `/api/bug-bounty/campaigns/${campaign.id}/submissions`, stranger)).json() as any
+    expect(asStranger.submissions[0]).toMatchObject({ redacted: true, title: null, description: null, severity: 'HIGH' })
+
+    const detail = await (await call('GET', `/api/bug-bounty/submissions/${sub}`, owner)).json() as any
+    expect(detail.canReview).toBe(true)
+    expect(detail.campaign.id).toBe(campaign.id)
+  })
+
+  it('records review steps in the history with the right outcome', async () => {
+    const campaign = await (await createCampaign(owner, 100)).json() as any
+    await setStatus(campaign.id, owner, 'ACTIVE')
+    const sub = await submit(campaign.id, hunter)
+    expect((await call('PUT', `/api/bug-bounty/submissions/${sub}`, owner, { status: 'REVIEWING' })).status).toBe(200)
+    expect((await call('PUT', `/api/bug-bounty/submissions/${sub}`, owner, { status: 'VERIFIED', verificationNotes: 'Reproduced' })).status).toBe(200)
+    const rows = await d1.prepare('SELECT status FROM bug_submission_verifications WHERE submission_id = ? ORDER BY created_at').bind(sub).all()
+    expect(rows.results.map((r: any) => r.status).sort()).toEqual(['APPROVED', 'IN_PROGRESS'])
+  })
+})
