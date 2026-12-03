@@ -548,23 +548,33 @@ function SectionContent({ id }: { id: SectionId }) {
             <P>
               A campaign lets a project owner pay BBUX to people who report bugs. Go to{' '}
               <In to="/bug-bounty/campaigns">Bug Bounties</In> and create one with a title, description, an optional linked repository, a
-              total budget, and a minimum and maximum reward per bug.
+              total budget, a minimum and maximum reward per bug, and optional dates and scope.
             </P>
             <List
               items={[
                 'The whole budget is taken from your BBUX wallet when you create the campaign and held for it.',
-                'New campaigns start as drafts. Deleting a draft returns its budget to your wallet.',
-                'Only active campaigns accept submissions.',
-                'Awards are paid to the reporter from the held budget, within your reward range, and are final.',
-                'When a campaign is completed or cancelled, whatever is left of the budget comes back to your wallet.',
+                'Save it as a draft or make it active straight away. Drafts are only visible to you, and deleting a draft returns its budget to your wallet.',
+                <>Manage the campaign from its page: <strong>Activate</strong> a draft, <strong>Pause</strong> and <strong>Resume</strong> it, or <strong>Complete</strong> or <strong>Cancel</strong> it. Only active campaigns accept reports. A campaign can be activated only if its budget covers at least one minimum reward.</>,
+                'You can edit the campaign while it’s open. Raising or lowering the budget moves the difference between your wallet and the campaign.',
+                'Completing or cancelling is final: whatever is left of the budget comes back to your wallet.',
               ]}
             />
           </Card>
-          <Card title="Submitting a bug">
+          <Card title="Reviewing and awarding reports">
+            <P>
+              Open a report from your campaign's list. Leave notes for the reporter and move it through Start review, Mark verified, Mark
+              resolved, Duplicate or Reject. To pay it, enter an award within your reward range and the remaining budget. The reporter is
+              paid from the held budget, and an award is final.
+            </P>
+          </Card>
+          <Card title="Reporting a bug">
             <P>
               Open an active campaign and click submit. Describe the bug, choose a severity (Critical, High, Medium, Low or Info), and add
-              steps to reproduce, the impact, and a suggested fix if you have one. Only the campaign owner can change a submission's status
-              or award it.
+              steps to reproduce, the impact, and a suggested fix if you have one. You can't report on your own campaign.
+            </P>
+            <P>
+              The details of a report are visible only to you, the campaign owner and admins. Everyone else sees that a report exists,
+              with its severity, status and award. Your report page shows the owner's notes, its review history and any award.
             </P>
           </Card>
         </Section>
