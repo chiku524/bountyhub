@@ -43,13 +43,14 @@ Core product
 - BBUX is an in-app virtual token. Every account gets a virtual wallet automatically. You do not need a Solana wallet for basic use.
 - Create a bounty from Create Bounty in the nav (web) or Create post in the desktop sidebar, or go to /posts/create. Add a title, content, tags, optional code/media, optional BBUX amount and duration.
 - Authors accept one answer to distribute the bounty. Vote on answers to build reputation.
-- Each post has a dedicated chat room for discussion while the post is active.
-- Community (/community) is the main feed. Filter by All, New this week, Open, Unanswered, Bounties. Search is debounced. Sort and advanced filters are available.
-- Wallet (/wallet): view BBUX balance and history. Deposit via Solana or earn in-app. Withdraw to a connected Solana wallet.
-- Governance (/governance): stake BBUX for daily rewards (about 0.05%–0.12%). Vote on refund requests.
-- Refunds: only the bounty creator can request a refund, typically within 7 days of bounty expiration. Community votes (about 48h). See /refund-requests and /docs#refund-system.
-- Reputation and integrity scores unlock features and voting power.
-- Notifications: answers, votes, comments, bounty awards, refund updates. Bell icon in the web top nav.
+- Posting a bounty costs the bounty plus a 5% fee (not refunded). Durations: 1, 3, 7, 14 or 30 days. When a bounty ends with answers, the asker has 3 days to accept one; after that the top net-positive answer wins, otherwise the bounty is returned. No answers: returned automatically.
+- Each post has a dedicated chat room; messages are saved.
+- Community (/community) is the main feed. Tabs: Following (signed in), Trending, New, Top Bounties, Unanswered. Search, tag filters, sort and advanced filters are available. Follow tags and watch questions to get notified.
+- Wallet (/wallet): view BBUX balance and history. New wallets start at 0 BBUX. Buy BBUX with SOL at 1:1 (no platform fee), or earn it in-app. Withdraw BBUX as SOL to any Solana address with a 3% fee.
+- Governance (/governance): stake BBUX (daily reward rate 0.05%–0.12%, paid automatically for each full day staked) and see the treasury, which the 5% bounty fee funds. Vote on refund requests.
+- Refunds: the asker uses Request refund on their post while the bounty is open or in its 3-day accept window, the post has answers, and none is accepted. The community votes for 48 hours; once 5 votes are in, the majority decides. Approval returns the bounty (not the 5% fee). Winning voters split 2% of the bounty from the governance treasury. The asker and answerers can't vote. A post with answers and an open bounty can't be deleted. See /refund-requests and /docs#refund-system.
+- Reputation goes up when your answers are posted, upvoted, accepted or win bounties. Integrity is the average 1–10 rating other users give you from your profile.
+- Notifications: answers, votes, comments, bounty awards, bounty and refund updates, @mentions. Bell icon in the top nav. Choose types, an optional daily or weekly email digest, and pop-up alerts in Settings.
 - Global chat and Team Hub (/chat): real-time chat with text, emoji, and GIFs. Team hubs have shared rooms and tasks. A purple chat bubble opens the chat sidebar (signed-in users).
 - Bug bounty campaigns (/bug-bounty/campaigns): create campaigns for open-source projects, connect GitHub repos, set budgets, track submissions.
 - GitHub: connect in Settings. Sync repositories (/repositories) and track contributions (/contributions).
@@ -148,7 +149,7 @@ const FAQ: FaqEntry[] = [
   {
     tests: [/\b(govern|stake|staking|vote|refund)\b/i],
     reply:
-      'Stake BBUX on Governance for daily rewards. Refunds: only the bounty creator can request one (usually within 7 days after expiration); the community votes. See Governance and Refund requests.',
+      'Stake BBUX on Governance for a daily reward rate. Refunds: the asker can use Request refund on their post once it has answers and none is accepted; the community votes for 48 hours and 5 votes decide by majority. See Governance and Refund requests.',
     actions: [{ type: 'navigate', path: '/governance' }],
   },
   {
