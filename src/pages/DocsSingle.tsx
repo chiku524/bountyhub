@@ -382,7 +382,11 @@ function SectionContent({ id }: { id: SectionId }) {
                 'Capped at 0.12% per day.',
               ]}
             />
-            <P>Rewards are paid in BBUX for each full day staked, when a staking payout runs.</P>
+            <P>
+              Rewards are paid into your wallet automatically, in BBUX, for each full day your BBUX has been staked. Payouts are checked
+              every hour. When you stake more or unstake, you're first paid for the full days earned so far, and the new amount starts
+              earning from that moment. A partial day isn't paid at that point.
+            </P>
           </Card>
           <Card title="Voting">
             <P>

@@ -47,7 +47,7 @@ Core product
 - Each post has a dedicated chat room; messages are saved.
 - Community (/community) is the main feed. Tabs: Following (signed in), Trending, New, Top Bounties, Unanswered. Search, tag filters, sort and advanced filters are available. Follow tags and watch questions to get notified.
 - Wallet (/wallet): view BBUX balance and history. New wallets start at 0 BBUX. Buy BBUX with SOL at 1:1 (no platform fee), or earn it in-app. Withdraw BBUX as SOL to any Solana address with a 3% fee.
-- Governance (/governance): stake BBUX (daily reward rate 0.05%–0.12%) and see the treasury, which the 5% bounty fee funds. Vote on refund requests.
+- Governance (/governance): stake BBUX (daily reward rate 0.05%–0.12%, paid automatically for each full day staked) and see the treasury, which the 5% bounty fee funds. Vote on refund requests.
 - Refunds: the asker uses Request refund on their post while the bounty is open or in its 3-day accept window, the post has answers, and none is accepted. The community votes for 48 hours; once 5 votes are in, the majority decides. Approval returns the bounty (not the 5% fee). Winning voters split 2% of the bounty from the governance treasury. The asker and answerers can't vote. A post with answers and an open bounty can't be deleted. See /refund-requests and /docs#refund-system.
 - Reputation goes up when your answers are posted, upvoted, accepted or win bounties. Integrity is the average 1–10 rating other users give you from your profile.
 - Notifications: answers, votes, comments, bounty awards, bounty and refund updates, @mentions. Bell icon in the top nav. Choose types, an optional daily or weekly email digest, and pop-up alerts in Settings.
