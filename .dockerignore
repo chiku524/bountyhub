@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-server
+build
+src-tauri
+.wrangler
+.git
+e2e
+public
+selfhost/data
+selfhost/.env
+**/*.sqlite
+**/*.sqlite-*

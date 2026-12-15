@@ -12,7 +12,8 @@ app.get('*', async (c) => {
     return c.json({ error: 'Media storage not configured' }, 503)
   }
 
-  const path = c.req.path.replace(/^\/+/, '')
+  // c.req.path is the full request path (/api/media/<key>), not relative to the mount point.
+  const path = c.req.path.replace(/^\/+/, '').replace(/^api\/media\//, '')
   const keyStr = path || ''
 
   if (!keyStr || keyStr.includes('..')) {

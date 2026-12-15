@@ -74,3 +74,8 @@ nul
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Self-hosted API (Docker / Node build)
+dist-server/
+selfhost/.env
+selfhost/data/
