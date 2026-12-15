@@ -1,0 +1,16 @@
+# Runs the Guide model on an NVIDIA GPU. Use together with the main file:
+#   docker compose -f selfhost/docker-compose.yml -f selfhost/docker-compose.gpu.yml up -d
+# Needs an NVIDIA driver on the host (on Windows: Docker Desktop with the WSL2 backend).
+services:
+  ollama:
+    environment:
+      # Keep the model loaded on the GPU (about 2.6 GB of VRAM) so the first Guide
+      # question after a quiet spell doesn't wait for a reload and fall back to FAQ.
+      OLLAMA_KEEP_ALIVE: "-1"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
