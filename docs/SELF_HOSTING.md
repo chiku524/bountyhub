@@ -23,8 +23,9 @@ rules on bountyhub.tech in front of the API. The frontend stays on Cloudflare Pa
 
 - Docker: Docker Desktop on Windows or macOS (on Windows, use the WSL2 backend), or
   Docker Engine on Linux.
-- About 6 GB of free RAM for the Guide model (llama3.2:3b) plus the API. A GPU is
-  optional but makes Guide replies much faster (see `selfhost/docker-compose.yml`).
+- About 6 GB of free RAM for the Guide model (llama3.2:3b) plus the API. An NVIDIA GPU is
+  optional but makes Guide replies much faster: start with `npm run selfhost:up:gpu`
+  instead of `npm run selfhost:up`.
 - Node 22 and this repo on the PC, for exporting the D1 database with Wrangler.
 - The original values of the Worker's secrets. Cloudflare cannot show secrets again
   after they are set, so find them in your password manager or wherever you kept them.

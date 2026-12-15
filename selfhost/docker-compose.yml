@@ -37,15 +37,7 @@ services:
     restart: unless-stopped
     volumes:
       - ollama:/root/.ollama
-    # NVIDIA GPU for much faster Guide replies. Needs the NVIDIA Container Toolkit
-    # (on Windows: Docker Desktop with the WSL2 backend). Uncomment to use it:
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
+    # For an NVIDIA GPU, add -f selfhost/docker-compose.gpu.yml (see that file).
 
   ollama-pull:
     image: ollama/ollama:latest

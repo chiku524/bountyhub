@@ -32,6 +32,7 @@
     "build:server": "node server/build.mjs",
     "start:server": "node --enable-source-maps dist-server/server.mjs",
     "selfhost:up": "docker compose -f selfhost/docker-compose.yml up -d --build",
+    "selfhost:up:gpu": "docker compose -f selfhost/docker-compose.yml -f selfhost/docker-compose.gpu.yml up -d --build",
     "selfhost:logs": "docker compose -f selfhost/docker-compose.yml logs -f api",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "wrangler d1 migrations apply bountyhub-db",

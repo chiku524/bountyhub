@@ -1,0 +1,12 @@
+# Runs the Guide model on an NVIDIA GPU. Use together with the main file:
+#   docker compose -f selfhost/docker-compose.yml -f selfhost/docker-compose.gpu.yml up -d
+# Needs an NVIDIA driver on the host (on Windows: Docker Desktop with the WSL2 backend).
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
