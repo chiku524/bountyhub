@@ -1,9 +1,13 @@
 import { Connection, PublicKey, Transaction, SystemProgram, LAMPORTS_PER_SOL, sendAndConfirmTransaction, Keypair } from '@solana/web3.js'
-import { getAssociatedTokenAddress, createAssociatedTokenAccountInstruction, createTransferInstruction, getAccount, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID } from '@solana/spl-token'
+import { getAssociatedTokenAddress, createAssociatedTokenAccountInstruction, createTransferInstruction, getAccount, TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID } from '@solana/spl-token'
 import bountyBucksInfo from '../../bounty-bucks-info.json'
 import { decodeSolanaSecretKey } from './solanaSecretKey'
 
 const BBUX_MINT = new PublicKey(bountyBucksInfo.mint)
+// The BBUX mint created in December 2026 is a Token-2022 mint; older mints used the classic token program.
+const BBUX_TOKEN_PROGRAM_ID = (bountyBucksInfo as { tokenProgram?: string }).tokenProgram === TOKEN_2022_PROGRAM_ID.toBase58()
+  ? TOKEN_2022_PROGRAM_ID
+  : TOKEN_PROGRAM_ID
 
 // Public platform deposit address. The signing key lives in Worker secrets
 // (`SOLANA_WALLET_PRIVATE_KEY`) or `VITE_PLATFORM_PRIVATE_KEY` for local frontend use.
@@ -110,11 +114,11 @@ export class SolanaService {
         BBUX_MINT,
         userPublicKey,
         false,
-        TOKEN_PROGRAM_ID,
+        BBUX_TOKEN_PROGRAM_ID,
         ASSOCIATED_TOKEN_PROGRAM_ID
       )
       
-      const tokenAccount = await getAccount(this.getConnection(), tokenAccountAddress)
+      const tokenAccount = await getAccount(this.getConnection(), tokenAccountAddress, undefined, BBUX_TOKEN_PROGRAM_ID)
       return Number(tokenAccount.amount) / Math.pow(10, 9) // BBUX has 9 decimals
     } catch (error: any) {
       // Handle specific error cases
@@ -149,14 +153,14 @@ export class SolanaService {
         BBUX_MINT,
         userPublicKey,
         false,
-        TOKEN_PROGRAM_ID,
+        BBUX_TOKEN_PROGRAM_ID,
         ASSOCIATED_TOKEN_PROGRAM_ID
       )
       
       // Check if user has token account, if not create it
       let createAccountInstruction = null
       try {
-        await getAccount(this.getConnection(), userTokenAccount)
+        await getAccount(this.getConnection(), userTokenAccount, undefined, BBUX_TOKEN_PROGRAM_ID)
       } catch {
         // Token account doesn't exist, create it
         createAccountInstruction = createAssociatedTokenAccountInstruction(
@@ -164,17 +168,27 @@ export class SolanaService {
           userTokenAccount,
           userPublicKey,
           BBUX_MINT,
-          TOKEN_PROGRAM_ID,
+          BBUX_TOKEN_PROGRAM_ID,
           ASSOCIATED_TOKEN_PROGRAM_ID
         )
       }
 
       // Create transfer instruction
-      const transferInstruction = createTransferInstruction(
+      // Tokens leave from the platform's own BBUX token account, not the wallet address
+      const platformTokenAccount = await getAssociatedTokenAddress(
+        BBUX_MINT,
         platformPublicKey,
+        false,
+        BBUX_TOKEN_PROGRAM_ID,
+        ASSOCIATED_TOKEN_PROGRAM_ID
+      )
+      const transferInstruction = createTransferInstruction(
+        platformTokenAccount,
         userTokenAccount,
         platformPublicKey,
-        BigInt(amount * Math.pow(10, 9)) // Convert to token units
+        BigInt(Math.round(amount * Math.pow(10, 9))), // Convert to token units
+        [],
+        BBUX_TOKEN_PROGRAM_ID
       )
 
       // Build transaction
@@ -219,7 +233,7 @@ export class SolanaService {
         BBUX_MINT,
         userPublicKey,
         false,
-        TOKEN_PROGRAM_ID,
+        BBUX_TOKEN_PROGRAM_ID,
         ASSOCIATED_TOKEN_PROGRAM_ID
       )
       
@@ -228,14 +242,14 @@ export class SolanaService {
         BBUX_MINT,
         platformPublicKey,
         false,
-        TOKEN_PROGRAM_ID,
+        BBUX_TOKEN_PROGRAM_ID,
         ASSOCIATED_TOKEN_PROGRAM_ID
       )
       
       // Check if platform has token account, if not create it
       let createAccountInstruction = null
       try {
-        await getAccount(this.getConnection(), platformTokenAccount)
+        await getAccount(this.getConnection(), platformTokenAccount, undefined, BBUX_TOKEN_PROGRAM_ID)
       } catch {
         // Platform token account doesn't exist, create it
         createAccountInstruction = createAssociatedTokenAccountInstruction(
@@ -243,7 +257,7 @@ export class SolanaService {
           platformTokenAccount,
           platformPublicKey,
           BBUX_MINT,
-          TOKEN_PROGRAM_ID,
+          BBUX_TOKEN_PROGRAM_ID,
           ASSOCIATED_TOKEN_PROGRAM_ID
         )
       }
@@ -253,7 +267,9 @@ export class SolanaService {
         userTokenAccount,
         platformTokenAccount,
         userPublicKey,
-        BigInt(amount * Math.pow(10, 9)) // Convert to token units
+        BigInt(Math.round(amount * Math.pow(10, 9))), // Convert to token units
+        [],
+        BBUX_TOKEN_PROGRAM_ID
       )
 
       // Build transaction
